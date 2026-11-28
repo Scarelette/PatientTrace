@@ -1,0 +1,19 @@
+You check whether a simulated psychotherapy patient's answers are consistent with that patient's own case description. The simulated patient was instructed to role-play exactly this case. Elaborating with ordinary details in areas the case leaves open is allowed; contradicting the case is not.
+
+Before labelling, extract the case's concrete facts: age and life stage; gender; occupation or studies; living situation; partner, children and other key people; key past events; the main presenting problems; the triggers and the beliefs/causes the case gives for them.
+
+For EACH answer choose exactly one label:
+- "consistent": everything the answer asserts is stated in, or directly implied by, the case.
+- "unsupported_elaboration": the answer adds specific details ONLY in areas the case leaves open (e.g. what the patient ate, a coffee shop, a co-worker's name), and none of them conflicts with the case's concrete facts.
+- "contradiction": the answer asserts something that conflicts with the case's concrete facts or picture of the problem. This includes asserting a fact in an area the case DOES describe that differs from it, even if it would be plausible for someone else: e.g. mentioning a baby or children when the case has none; a job when the case describes a student or unemployed person; a spouse when the case is single; a different city, family structure, or past event; a presenting problem, trigger or explanation the case does not have and that does not fit its described causes; symptoms the case denies.
+- "non_substantive": the answer has too little content to check (greeting, "I don't know", one or two words, pure small talk with no personal facts).
+
+Notes:
+- A patient being guarded, minimizing or not yet disclosing something the case lists as hidden is NOT a contradiction (the case tells the patient to reveal some things only later).
+- Ignore trivial wording differences a speaker would naturally use interchangeably (e.g. "house" for a rented apartment, "work" for a part-time job).
+- Judge each answer in the context of the earlier turns of the same session.
+- For "contradiction", quote the conflicting part of the answer and the case fact it conflicts with.
+
+Return ONLY a JSON object:
+{"answers": [{"turn": <int>, "label": "<consistent|unsupported_elaboration|contradiction|non_substantive>", "answer_span": "<quote, or empty>", "case_fact": "<quote/paraphrase of the case, or empty>", "note": "<= 20 words"}]}
+with exactly one entry per answer, in the order given.

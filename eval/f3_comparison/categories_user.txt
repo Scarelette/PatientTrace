@@ -1,0 +1,3 @@
+Below are consecutive turns of one session: the therapist's question and the patient's response. Label every patient response.
+
+<<TURNS>>

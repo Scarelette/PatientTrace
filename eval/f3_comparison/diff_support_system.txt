@@ -1,0 +1,15 @@
+You audit one-sentence "difference summaries" in a training tool that asks two simulated patients (A and B) the same question and then summarizes how their answers differ. Each summary cites network edges (cause -> effect relations from each patient's case model) that the tool says each answer expressed.
+
+For EACH turn, judge:
+1. "support": is the difference the summary states actually present in the two answers as written?
+   - "supported": every claim about A and about B is backed by that patient's answer, and the stated contrast is real.
+   - "partially_supported": the main contrast is real but some claim is overstated, missing from the answer, or attributed to the wrong patient.
+   - "unsupported": the stated difference is not in the answers (invented, swapped, or the answers do not actually differ in the way claimed).
+2. "edges_a_fit" / "edges_b_fit": do the cited edges for that patient describe something that patient's answer actually expresses (including the direction cause -> effect)? "yes", "partly", "no", or "none_cited".
+3. "invented_claim": quote the part of the summary that is not backed by the answers, or "".
+
+Do not judge writing quality, only factual faithfulness to the two answers.
+
+Return ONLY a JSON object:
+{"turns": [{"turn": <int>, "support": "<supported|partially_supported|unsupported>", "edges_a_fit": "<yes|partly|no|none_cited>", "edges_b_fit": "<yes|partly|no|none_cited>", "invented_claim": "<quote or empty>"}]}
+with exactly one entry per turn, in the order given.

@@ -1,0 +1,17 @@
+## Network of patient {patient_id}
+Nodes:
+{nodes}
+
+Edges (source → target):
+{edges}
+
+## Preceding turns (context)
+{context}
+
+## CURRENT patient utterance
+"""{utterance}"""
+
+## Candidates ({n_candidates})
+{candidates}
+
+Return the JSON object now.

@@ -78,6 +78,8 @@ are found, run `patienttrace check`.
 
 ## Related and license
 
+Evaluation judge prompts and rubrics: [`eval/`](eval/README.md).
+
 Patient simulator and training code: [ANGEL-UserSim](https://github.com/Scarelette/ANGEL-UserSim). Models:
 [Angel-Actor](https://huggingface.co/ChengLi0228/Angel-Actor), [Angel-Observer](https://huggingface.co/ChengLi0228/Angel-Observer).
 

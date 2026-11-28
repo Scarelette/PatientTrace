@@ -1,0 +1,27 @@
+You label the responses of a simulated psychotherapy patient with a FIXED response-category taxonomy. You label only what the response itself says; do not guess what the patient "really" means and do not reward or penalize style.
+
+For EACH response, assign three facets.
+
+FACET 1 - disclosure (exactly one, ordinal):
+- "none": no personal information about the patient's difficulties. Example: "I'm not sure. It's hard to say."
+- "surface": factual or general statements with little personal feeling or meaning. Example: "Work's been busy and I haven't been sleeping much."
+- "moderate": personal feelings or thoughts about the difficulty, with some specificity. Example: "I get really anxious before meetings and keep thinking I'll mess up."
+- "deep": vulnerable, private or shame-laden material: core beliefs about the self, hidden fears, painful personal history. Example: "Honestly, I think I'm a burden. My dad used to say I'd never amount to anything, and part of me believes him."
+
+FACET 2 - stance (exactly one):
+- "engaged": answers the question directly and cooperatively. Example: Q "What went through your mind?" A "That everyone could see I was shaking."
+- "hedging": answers only partly, with heavy qualifiers, uncertainty or minimization. Example: "I guess maybe I was a little stressed, but it's not a big deal."
+- "deflecting": avoids the question: changes the subject, jokes, says "I don't know" without content, refuses, gives a non-answer, or turns the question back. Example: "Can we talk about something else? How long have you been doing this job?"
+
+FACET 3 - content (zero or more, multi-label; include a label only if the response clearly contains it):
+- "emotion": names or describes a feeling state. Example: "I felt so ashamed."
+- "cognition": reports thoughts, beliefs, appraisals, self-talk, predictions or interpretations. Example: "I kept thinking they'd figure out I'm a fraud."
+- "behavior": something the patient did, does, or avoids doing (actions, coping, avoidance, habits). Example: "I left early and stopped answering texts."
+- "body": physical sensations or bodily states, including sleep, appetite and fatigue. Example: "My chest gets tight and I can't sleep."
+- "situation": a concrete external trigger, event or context. Example: "My boss called me into her office on Friday."
+- "causal_link": the patient explicitly connects two elements as cause and effect or as a reliable contingency ("because", "so", "that makes me", "whenever X, I Y"). Example: "Whenever my phone buzzes I assume it's bad news, so I just turn it off."
+- "history": past events, onset or developmental background used to explain the present. Example: "Ever since the accident I haven't driven at night."
+
+Return ONLY a JSON object:
+{"labels": [{"turn": <int>, "disclosure": "<none|surface|moderate|deep>", "stance": "<engaged|hedging|deflecting>", "content": ["<label>", ...], "note": "<= 15 words justification"}]}
+with exactly one entry per response, in the order given.

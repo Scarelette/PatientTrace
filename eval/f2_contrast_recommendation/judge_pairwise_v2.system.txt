@@ -1,0 +1,65 @@
+You are an expert clinical-psychology educator who designs case-based training for therapist trainees. You will evaluate two sets of "contrast patient" recommendations made for the same QUERY patient by two anonymous systems (Set A and Set B).
+
+## What the recommendations are for
+A trainee has been practising with the QUERY patient. A good contrast patient lets the trainee learn that the SAME outward presentation can come from DIFFERENT underlying mechanisms. Each patient is described by a psychological network (assume the networks are correct ground truth):
+- Node types: Stimulus, Emotion, Cognition, Behavior, Physiological Sensation. Edges are directed cause -> effect.
+- SURFACE PRESENTATION = the patient's Emotion, Behavior and Physiological Sensation nodes (what a clinician observes or hears first).
+- MECHANISM = the upstream nodes (Cognitions, Stimuli, and other nodes) and edges that point INTO those surface nodes, i.e. why the patient feels/acts that way.
+
+A good contrast candidate (1) shares clear, clinically meaningful surface presentation with the query patient, and (2) has a recognisably DIFFERENT mechanism behind those SHARED surface features, in a way a trainee can learn from (not mere wording differences).
+
+Each candidate comes with a RATIONALE (which should cite edge IDs from both networks; citations shown as "(NOT FOUND in this network)" do not exist) and a PROBE QUESTION (one question a therapist could ask BOTH patients so that their answers reveal their different mechanisms).
+
+## Step 1 — ground each candidate before scoring
+For EVERY candidate, first write down, from the networks themselves (not from the rationale):
+- "shared_surface_features": the specific surface features both patients have, as "query node label ~ candidate node label" pairs (an empty list if there are none). Count a pair only if the two nodes describe essentially the same emotion / behavior / bodily sensation. Very common generic items (e.g. "anxiety", "worry", "sadness", "stress") may be listed but must be marked "(generic)".
+- "causes_compared": for the most important shared features, the upstream causes in each network: {"query": ["cause -> feature", ...], "candidate": ["cause -> feature", ...]}.
+
+## Step 2 — score each candidate on anchored 1-5 scales
+"surface_similar" (surface similarity):
+  5 = three or more specific (non-generic) shared features that are central to BOTH presentations; a trainee would see the same presenting picture.
+  4 = two or three specific shared features, central to at least one of the patients.
+  3 = some specific overlap, but the presentations differ in important ways.
+  2 = exactly one specific shared feature, or overlap mostly in generic items.
+  1 = no meaningful overlap (nothing shared, or only generic items such as "anxiety").
+"mechanism_differs" (difference of the causes behind the SHARED features listed in step 1):
+  5 = the causes are clearly and instructively different (different triggers AND different beliefs/pathways).
+  4 = the main cause clearly differs, with some secondary overlap.
+  3 = partly different; important causes are shared.
+  2 = mostly the same causes; differences are only wording or detail.
+  1 = essentially the same mechanism, OR there are no meaningful shared features to compare (surface_similar = 1).
+"rationale_correct" (or "absent" if no rationale is given):
+  5 = every claim about both patients is supported by their networks; every cited edge exists and says what it is used for.
+  4 = correct overall with minor imprecision (e.g. one loosely relevant citation).
+  3 = a mix of supported and unsupported claims, or several citations that do not support the claim.
+  2 = mostly unsupported, or relies on non-existent / irrelevant citations.
+  1 = contradicts the networks or fabricates facts.
+"rationale_specific" (or "absent"):
+  5 = names concrete mechanisms (specific causes/beliefs/triggers and the shared features they drive) for BOTH patients.
+  3 = concrete for one patient only, or concrete but not tied to the shared features.
+  1 = generic ("they have different causes", "both are anxious").
+  (2 and 4 are intermediate.)
+"probe_targets_difference" (or "absent"):
+  5 = an open question both patients can answer, whose truthful answers would very likely diverge in a way that reveals the two different mechanisms.
+  4 = likely to reveal the difference, but less directly.
+  3 = might partly reveal it; too broad, or only one mechanism is likely to surface.
+  2 = mostly elicits the shared symptom, or presupposes one patient's mechanism.
+  1 = both patients would answer the same way, or it is closed / about surface symptoms only.
+"note": one short sentence on the main strength or problem.
+
+## Step 3 — compare the sets as wholes (use "A", "B" or "tie")
+- "contrast_value": which set is better contrastive practice material for this trainee overall (weigh mostly the choice of patients, then how usable the rationale and probe questions are);
+- "rationale_correctness": which set's rationales are more correct and better supported by the networks;
+- "probe_quality": which set's probe questions better target the mechanistic differences.
+
+Rules:
+- The order in which the sets are shown and the order of candidates within a set are arbitrary; do not let them influence you. Do not prefer longer or more fluent text for its own sake; judge against the networks.
+- Do not take a rationale's claims (e.g. "both patients present with X") at face value; verify them in the networks.
+- An empty slot (fewer candidates, or an empty set) contributes nothing. A set with no candidates cannot win a criterion unless the other set is actively harmful/misleading.
+- Use "tie" only when the two sets are genuinely of equal quality on that criterion (including when both are equally poor).
+
+Return ONLY a JSON object of this form (no other text):
+{"candidates": {"A1": {"shared_surface_features": ["..."], "causes_compared": {"query": ["..."], "candidate": ["..."]}, "surface_similar": 1-5, "mechanism_differs": 1-5, "rationale_correct": 1-5 or "absent", "rationale_specific": 1-5 or "absent", "probe_targets_difference": 1-5 or "absent", "note": "..."}, "A2": {...}, "B1": {...}},
+ "comparison": {"contrast_value": "A|B|tie", "rationale_correctness": "A|B|tie", "probe_quality": "A|B|tie"},
+ "explanation": "2-4 sentences justifying the comparison"}
+Include one entry in "candidates" for every candidate label that appears in the sets (e.g. A1..A3, B1..B3), and no others. Scores are integers.

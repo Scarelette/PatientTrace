@@ -1,0 +1,8 @@
+=== CASE: authored summary ===
+<<SHORT_PROFILE>>
+
+=== CASE: detailed clinical profile (JSON) ===
+<<LONG_PROFILE>>
+
+=== SESSION (therapist question, patient answer) ===
+<<TURNS>>
