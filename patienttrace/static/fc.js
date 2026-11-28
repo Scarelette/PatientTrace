@@ -459,7 +459,8 @@ window.FC = (function () {
       liveUI("idle");
       const stopped = Object.values(err).includes("stopped");
       const startFail = Object.values(err).some(m => /unavailable|warming up|did not start/.test(m || ""));
-      const why = startFail ? "Live interview unavailable right now: " + Object.values(err).map(m => (m || "").replace(/^[^:]*:\s*/, "")).filter(Boolean)[0] + " Your question is kept; press Retry, or watch a recorded round."
+      const reason = Object.values(err).map(m => /did not start/.test(m || "") ? "the patient model did not start in time." : (m || "").replace(/^[^:]*:\s*/, "")).filter(Boolean)[0];
+      const why = startFail ? "Live interview unavailable right now: " + reason + " Your question is kept; press Retry, or watch a recorded round."
         : "No reply: " + Object.entries(err).map(([s, m]) => (me.names[s] ? me.names[s] + ": " : "") + m).join("; ");
       if (given) { fcErr(stopped ? "Replay stopped." : why, () => replayInterview(me.replayLeft)); return false; }
       if (!inp.value.trim()) inp.value = q;
