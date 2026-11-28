@@ -187,7 +187,7 @@ def _auto_log(trigger: str, started: Optional[str], why: str) -> None:
         pass
 
 
-START_FAIL_HOLD_S = int(os.environ.get("PATIENTTRACE_START_FAIL_HOLD_S", "600"))   # after a failed start, offer the recorded examples
+START_FAIL_HOLD_S = int(os.environ.get("PATIENTTRACE_START_FAIL_HOLD_S", "240"))   # after a failed start, offer the recorded examples
 
 
 def start_failed_recently() -> bool:

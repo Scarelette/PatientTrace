@@ -614,8 +614,15 @@ window.Interview = (function () {
     $("#iv-play").classList.toggle("suggest", down && !!S.recorded && !S.example);
     hint();
   }
-  // this patient's recorded interview, or (none recorded) the recorded side-by-side example from the landing page
-  function watchRecorded() { if (S && S.recorded) enterExample(); else if (window.Ext && Ext.openReplay) Ext.openReplay(); }
+  // this patient's recorded interview, or (none recorded) Emily's recorded interview
+  const EXAMPLE_PATIENT = 1;                    // library index of Emily (p001), who has a recorded interview
+  async function watchRecorded() {
+    if (S && S.recorded) return enterExample();
+    const St = X().State; St.selectedIdx = EXAMPLE_PATIENT;
+    await App.generateFromExisting();
+    for (let i = 0; i < 100 && !(St.network && St.patientId === "p" + String(EXAMPLE_PATIENT).padStart(3, "0")); i++) await new Promise(r => setTimeout(r, 100));
+    await App.watchExample();
+  }
   let statusHooked = false;
   // how long a question waits for the patient model to start before the page gives up and offers the recorded example
   const START_WAIT_MS = () => (window.PT_START_WAIT_MS || 5 * 60 * 1000);
