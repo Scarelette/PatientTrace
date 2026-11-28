@@ -1113,22 +1113,25 @@ const Ext = (function () {
     const qa = window.Interview && Interview.liveQA ? Interview.liveQA(pid) : [], live = App.liveOn();
     const rec = await recordedPair(pid, card.patient_id);
     if (rec && !live) { closePicker(); FC.openRecorded(rec); return; }      // browse mode: a recorded pair opens its recording
+    // live server but the patient model is down and cannot be started: the notice and a recorded round instead of a dead end
+    const st = (App._ext.LiveStatus.current && App._ext.LiveStatus.current()) || {}, down = live && st.patient_model === "down" && !st.can_start;
     const body = pickShell(`${name} and ${bname}`);
     body.innerHTML = `<p class="pk-lead">How do you want to start?</p>
       <div class="pk-opts">
         ${rec ? `<button type="button" class="pk-opt" id="pk-recpair"><b>Watch the recorded round</b><span>A recorded ${esc(name)} and ${esc(bname)} round, replayed turn by turn.</span></button>` : ""}
-        <button type="button" class="pk-opt" id="pk-fresh"${live ? "" : " disabled"}><b>Start fresh</b><span>An empty trajectory: ask both patients new questions.</span></button>
-        <button type="button" class="pk-opt" id="pk-replay"${live && qa.length ? "" : " disabled"}><b>Ask ${esc(bname)} the questions you already asked ${esc(name)}</b>
+        <button type="button" class="pk-opt" id="pk-fresh"${live && !down ? "" : " disabled"}><b>Start fresh</b><span>An empty trajectory: ask both patients new questions.</span></button>
+        <button type="button" class="pk-opt" id="pk-replay"${live && !down && qa.length ? "" : " disabled"}><b>Ask ${esc(bname)} the questions you already asked ${esc(name)}</b>
           <span>${qa.length ? `${qa.length} question${qa.length === 1 ? "" : "s"} from your interview. ${esc(name)}'s answers come from that interview; ${esc(bname)} answers them now.` : `You have not asked ${esc(name)} anything in a live interview yet.`}</span></button>
       </div>
-      ${live ? "" : `<p class="pk-off">${esc(App.liveOffMsg())}</p><button type="button" class="ghost small" id="pk-rec">See a recorded Formulation Contrast example</button>`}
+      ${live ? (down ? `<p class="pk-off"><b>Live interview unavailable right now.</b> ${esc(st.detail || "")}</p><button type="button" class="ghost small" id="pk-rec">Watch a recorded example</button>` : "")
+        : `<p class="pk-off">${esc(App.liveOffMsg())}</p><button type="button" class="ghost small" id="pk-rec">See a recorded Formulation Contrast example</button>`}
       <div class="pk-foot"><button type="button" class="ghost small" id="pk-backlist">← Other patients</button></div>`;
     const focus = card.target_concept_id || card.default_focus, from = { pid, name };
     const presenting = sharedOf(card).main;
     body.querySelector("#pk-fresh").addEventListener("click", () => { closePicker(); FC.openLive(pid, card.patient_id, card.probe_question, focus, { from, presenting }); });
     body.querySelector("#pk-replay").addEventListener("click", () => reviewQuestions(card, qa, { from, presenting, focus }));
     body.querySelector("#pk-backlist").addEventListener("click", pickContrast);
-    const r = body.querySelector("#pk-rec"); if (r) r.addEventListener("click", () => { closePicker(); FC.openRecorded(); });
+    const r = body.querySelector("#pk-rec"); if (r) r.addEventListener("click", () => { closePicker(); FC.openRecorded(rec || undefined); });
     const rp = body.querySelector("#pk-recpair"); if (rp) rp.addEventListener("click", () => { closePicker(); FC.openRecorded(rec); });
   }
 

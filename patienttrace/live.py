@@ -187,8 +187,18 @@ def _auto_log(trigger: str, started: Optional[str], why: str) -> None:
         pass
 
 
+START_FAIL_HOLD_S = int(os.environ.get("PATIENTTRACE_START_FAIL_HOLD_S", "600"))   # after a failed start, offer the recorded examples
+
+
+def start_failed_recently() -> bool:
+    """The last automatic start failed (e.g. the GPU server or the scheduler is unreachable) less than START_FAIL_HOLD_S ago."""
+    last = AUTO.get("last")
+    return bool(last and not last.get("started") and "sbatch failed" in (last.get("why") or "")
+                and time.time() - last["ts"] < START_FAIL_HOLD_S)
+
+
 def can_autostart() -> bool:
-    return autostart_on() and len(_submissions_today()) < AUTOSTART_DAILY
+    return autostart_on() and len(_submissions_today()) < AUTOSTART_DAILY and not start_failed_recently()
 
 
 def maybe_autostart(trigger: str = "page") -> Optional[str]:
@@ -262,7 +272,8 @@ def live_status(force: bool = False) -> Dict[str, Any]:
     else:
         state, phase = "down", "stopped"
         detail = ("The patient model is not running right now; it starts when you open a live page or send a question (about 2 minutes)."
-                  if can_autostart() else "The patient model is not running right now"
+                  if can_autostart() else "The GPU server could not be reached just now." if start_failed_recently()
+                  else "The patient model is not running right now"
                   + (" and today's automatic starts are used up." if autostart_on() else "."))
     subs = _submissions_today()
     v = {"patient_model": state, "phase": phase, "gpu_queue": len(pending), "last_latency_ms": LAST["latency_ms"], "detail": detail,

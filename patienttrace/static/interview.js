@@ -486,11 +486,15 @@ window.Interview = (function () {
   }
   function showErr(msg, question) {
     const e = $("#iv-err"); e.classList.remove("hidden");
+    const startFail = /unavailable|warming up|did not start/.test(msg);
     e.querySelector("span").textContent = msg === "stopped" ? "Stopped. Your question is back in the box."
-      : /unavailable|warming up/.test(msg) ? `Not sent: ${/warming up/.test(msg) ? "the patient model is still warming up." : "the patient model could not be started."} ${msg.replace(/^[^:]*:\s*/, "")} Your question is kept; press Retry to try again.`
+      : startFail ? `Live interview unavailable right now: ${/warming up/.test(msg) ? "the patient model is still warming up." : /did not start/.test(msg) ? "the patient model did not start in time." : "the patient model could not be started."} ${msg.replace(/^[^:]*:\s*/, "").replace(/^the patient model did not start.*$/, "")} Your question is kept; press Retry, or watch a recorded example.`
       : `The patient model did not reply: ${msg}`;
     const inp = $("#iv-draft"); if (!inp.value.trim()) inp.value = question;
     e.querySelector("button").onclick = () => { e.classList.add("hidden"); send(); };
+    const rb = e.querySelector(".rec-btn");                 // a failed start always offers the recorded example
+    rb.classList.toggle("hidden", !startFail);
+    rb.onclick = () => { e.classList.add("hidden"); watchRecorded(); };
   }
   function analyzingUI() {
     const n = S.analyzing || 0, el = $("#iv-analyzing");
@@ -556,7 +560,7 @@ window.Interview = (function () {
       if (me.model !== "up") {                 // down or starting: the question stays in the transcript, queued, and goes out once the model is ready
         const wait = st => { ty.querySelector(".bubble").innerHTML = `<span class="iv-wait">Waiting for the patient model to start…${esc(X().etaText(st, " "))}</span><i></i><i></i><i></i>`; };
         wait(X().LiveStatus.current());
-        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal, wait);
+        await X().LiveStatus.waitUp(START_WAIT_MS(), ctl.signal, wait);
         ty.querySelector(".bubble").innerHTML = "<i></i><i></i><i></i>";
       }
       if (!me.sid) await start();
@@ -604,13 +608,17 @@ window.Interview = (function () {
     if (S.live) {
       off.classList.toggle("hidden", !down);
       off.innerHTML = down ? `<b>${esc(DOWN_MSG)}.</b> ${esc(S.modelWhy)}`
-        + (S.recorded ? ` <button type="button" class="ghost small" id="iv-off-ex">Watch a recorded example</button>` : "") : "";
-      const ex = $("#iv-off-ex"); if (ex) ex.addEventListener("click", enterExample);
+        + ` <button type="button" class="ghost small" id="iv-off-ex">Watch a recorded example</button>` : "";
+      const ex = $("#iv-off-ex"); if (ex) ex.addEventListener("click", watchRecorded);
     }
     $("#iv-play").classList.toggle("suggest", down && !!S.recorded && !S.example);
     hint();
   }
+  // this patient's recorded interview, or (none recorded) the recorded side-by-side example from the landing page
+  function watchRecorded() { if (S && S.recorded) enterExample(); else if (window.Ext && Ext.openReplay) Ext.openReplay(); }
   let statusHooked = false;
+  // how long a question waits for the patient model to start before the page gives up and offers the recorded example
+  const START_WAIT_MS = () => (window.PT_START_WAIT_MS || 5 * 60 * 1000);
   const SESS = {};                            // pid -> that patient's interview state (live session kept across visits)
   async function open() {
     const St = X().State;

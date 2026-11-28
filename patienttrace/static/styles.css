@@ -2327,3 +2327,8 @@ main:has(> #screen-fc.active) { padding-bottom: 12px; }
 .iv-chat > .iv-off { position: static; flex: none; margin: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 8px 16px; background: var(--soft); }
 .iv-chat > .iv-err { flex: none; }
 .iv-chat > .iv-off + .iv-composer { border-top: 0; }
+
+/* landing: what works when the GPU server is offline */
+.reviewer-note { margin: 14px auto 0; max-width: 560px; font-size: 13px; line-height: 1.5; color: var(--muted); text-align: center; }
+.reviewer-note a { color: inherit; text-decoration: underline; }
+.iv-err .rec-btn.hidden, .fc-err .rec-btn.hidden { display: none; }

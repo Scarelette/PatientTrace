@@ -1,5 +1,10 @@
 # PatientTrace
 
+> **For reviewers**
+> 1. Open the [live demo](https://eval.angel-simulation.org/patient-trace/) (no install needed).
+> 2. If live interviews are down, use **Watch a recorded example**: every recorded interview and Formulation Contrast round works without the GPU server.
+> 3. Or run it locally in replay mode with the access token from the submission (see [Run it locally](#run-it-locally)): `patienttrace serve`.
+
 PatientTrace traces each reply of a simulated mental-health patient back to the causes in its psychological
 network, and pairs look-alike patients so trainees see why the same symptom can have different causes.
 

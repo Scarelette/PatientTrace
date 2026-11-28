@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PatientTrace</title>
-  <link rel="stylesheet" href="/static/styles.css?v=fc55" />
+  <link rel="stylesheet" href="/static/styles.css?v=fc56" />
   <script>
     try { var t = localStorage.getItem("demoTheme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
   </script>
@@ -46,6 +46,7 @@
         </div>
         <div class="ext-example hidden" id="landing-example"><button type="button" class="ghost" onclick="Ext.openReplay()">See an example</button>
           <span class="muted small">a recorded side-by-side interview of two patients</span></div>
+        <p class="reviewer-note" id="reviewer-note">Live interviews need our GPU server. If it is offline, every recorded example still works, and the code runs locally without a GPU (<a href="https://github.com/Scarelette/PatientTrace" target="_blank" rel="noopener">github.com/Scarelette/PatientTrace</a>).</p>
         <p class="hidden" id="browse-note"></p>
         <p class="ext-footnote hidden" data-ext-footnote></p>
       </div>
@@ -226,7 +227,7 @@
           <section class="iv-card iv-chat" aria-label="Interview transcript">
             <ol id="iv-log"></ol>
             <div class="iv-hint hidden" id="iv-hint"></div>
-            <div class="iv-err hidden" id="iv-err" role="alert"><span></span><button type="button" class="ghost small">Retry</button></div>
+            <div class="iv-err hidden" id="iv-err" role="alert"><span></span><button type="button" class="ghost small">Retry</button><button type="button" class="ghost small rec-btn hidden">Watch a recorded example</button></div>
             <div class="iv-off hidden" id="iv-off"></div>
             <div class="iv-composer"><input id="iv-draft" aria-label="Your question"><button id="iv-send" class="primary small" type="button">Send</button><button id="iv-stop" class="ghost small hidden" type="button">Stop</button></div>
             <div class="live-note iv-disc" data-ext-footnote></div>
@@ -255,7 +256,7 @@
           </aside>
         </div>
         <section class="fc-card fc-hist" id="fc-hist" aria-label="Conversation history"><h2>Conversation</h2><div id="fc-rows" aria-live="polite"></div><div class="fc-recbar hidden" id="fc-recbar"><span>This is a recorded example.</span><button type="button" class="fc-try-link" id="fc-try2">Try it yourself →</button></div><div class="fc-live hidden" id="fc-live"><input id="fc-q" type="text" placeholder="Ask both patients the same question…" aria-label="Question for both patients"><button id="fc-ask" class="primary small" type="button">Ask both</button><button id="fc-stop" class="ghost small hidden" type="button">Stop</button><span class="muted small" id="fc-status"></span>
-              <div class="fc-off hidden" id="fc-off"></div><div class="fc-progress hidden" id="fc-progress" aria-hidden="true"><i></i></div><div class="fc-err hidden" id="fc-err" role="alert"><span></span><button type="button" class="ghost small">Retry</button></div><div class="live-note" data-ext-footnote></div></div></section>
+              <div class="fc-off hidden" id="fc-off"></div><div class="fc-progress hidden" id="fc-progress" aria-hidden="true"><i></i></div><div class="fc-err hidden" id="fc-err" role="alert"><span></span><button type="button" class="ghost small">Retry</button><button type="button" class="ghost small rec-btn hidden">Watch a recorded example</button></div><div class="live-note" data-ext-footnote></div></div></section>
         <section class="fc-card fc-reveal hidden" id="fc-reveal" aria-live="polite"></section>
       </div>
     </section>
@@ -325,11 +326,11 @@
   </main>
 
   <div id="g-tip" class="g-tip"></div>
-  <script src="/static/flow.js?v=fc55"></script>
-  <script type="module" src="/static/net3d.js?v=fc55"></script>
-  <script src="/static/app.js?v=fc55"></script>
-  <script src="/static/ext.js?v=fc55"></script>
-  <script src="/static/interview.js?v=fc55"></script>
-  <script src="/static/fc.js?v=fc55"></script>
+  <script src="/static/flow.js?v=fc56"></script>
+  <script type="module" src="/static/net3d.js?v=fc56"></script>
+  <script src="/static/app.js?v=fc56"></script>
+  <script src="/static/ext.js?v=fc56"></script>
+  <script src="/static/interview.js?v=fc56"></script>
+  <script src="/static/fc.js?v=fc56"></script>
 </body>
 </html>

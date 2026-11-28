@@ -364,14 +364,24 @@ window.FC = (function () {
     $("#fc-q").placeholder = F.model === "down" && F.canStart ? "Ask both patients: the patient model starts when you ask (about 2 min)…" : "Ask both patients the same question…";
     off.classList.toggle("hidden", !down);
     off.innerHTML = down ? `<b>Live interview unavailable right now.</b> ${esc(F.modelWhy)} <button type="button" class="ghost small" id="fc-off-ex">Watch a recorded example</button>` : "";
-    const ex = $("#fc-off-ex"); if (ex) ex.addEventListener("click", () => openRecorded());
+    const ex = $("#fc-off-ex"); if (ex) ex.addEventListener("click", () => openRecordedFor(F.pa, F.pb));
     if (!F.stream && !F.placing) liveUI("idle");
   }
-  function fcErr(msg, retry) {
+  function fcErr(msg, retry, offerRecorded) {
     const e = $("#fc-err"); e.classList.toggle("hidden", !msg);
     if (!msg) return;
     e.querySelector("span").textContent = msg;
     e.querySelector("button").onclick = () => { e.classList.add("hidden"); retry(); };
+    const rb = e.querySelector(".rec-btn"), me = F;               // a failed start always offers a recorded round
+    rb.classList.toggle("hidden", !offerRecorded);
+    rb.onclick = () => { e.classList.add("hidden"); openRecordedFor(me.pa, me.pb); };
+  }
+  // this pair's recorded round if there is one (Emily-Evelyn, Max-Natasha), otherwise the default recorded round
+  async function openRecordedFor(a, b) {
+    let id = null;
+    try { const idx = await X().api("/api/ext/replay"), ids = new Set((idx.cases || []).filter(c => c.kind === "formulation-contrast").map(c => c.case_id));
+      id = [`fc.${a}-${b}`, `fc.${b}-${a}`].find(x => ids.has(x)) || null; } catch (e) {}
+    return openRecorded(id || undefined);
   }
   function pendingRow(q) {
     $("#fc-rows").querySelectorAll(".fc-row.latest").forEach(r => r.classList.remove("latest"));
@@ -423,7 +433,7 @@ window.FC = (function () {
         const wait = st => { $("#fc-status").textContent = "Waiting for the patient model to start…" + X().etaText(st, " ");
           row.querySelectorAll(".fc-stream").forEach(p => { p.innerHTML = `<span class="fc-typing"><i></i><i></i><i></i></span> <span class="iv-wait">waiting for the patient model…</span>`; }); };
         wait(X().LiveStatus.current());
-        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal, wait);
+        await X().LiveStatus.waitUp((window.PT_START_WAIT_MS || 5 * 60 * 1000), ctl.signal, wait);
         row.querySelectorAll(".fc-stream").forEach(p => { p.innerHTML = `<span class="fc-typing"><i></i><i></i><i></i></span>`; });
         $("#fc-status").textContent = given ? me.progress || "" : "Both patients are answering…";
       }
@@ -448,10 +458,12 @@ window.FC = (function () {
       row.remove(); me.pendingRow = null; history();
       liveUI("idle");
       const stopped = Object.values(err).includes("stopped");
-      const why = "No reply: " + Object.entries(err).map(([s, m]) => (me.names[s] ? me.names[s] + ": " : "") + m).join("; ");
+      const startFail = Object.values(err).some(m => /unavailable|warming up|did not start/.test(m || ""));
+      const why = startFail ? "Live interview unavailable right now: " + Object.values(err).map(m => (m || "").replace(/^[^:]*:\s*/, "")).filter(Boolean)[0] + " Your question is kept; press Retry, or watch a recorded round."
+        : "No reply: " + Object.entries(err).map(([s, m]) => (me.names[s] ? me.names[s] + ": " : "") + m).join("; ");
       if (given) { fcErr(stopped ? "Replay stopped." : why, () => replayInterview(me.replayLeft)); return false; }
       if (!inp.value.trim()) inp.value = q;
-      fcErr(stopped ? "Stopped. Your question is back in the box." : why, () => ask());
+      fcErr(stopped ? "Stopped. Your question is back in the box." : why, () => ask(), startFail && !stopped);
       return false;
     }
     me.placing = true;

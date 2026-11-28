@@ -1,0 +1,31 @@
+# Example systemd unit for the PatientTrace GPU worker (the patient model on vLLM).
+# Copy to /etc/systemd/system/patienttrace-worker.service, adjust User, paths and the port, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now patienttrace-worker
+#   journalctl -u patienttrace-worker -f
+# The web app then points at it: patienttrace serve --worker-url http://<gpu-host>:7900
+# Keep the port reachable only from the machine that runs the web app (firewall or private network).
+
+[Unit]
+Description=PatientTrace GPU worker (Angel-Actor patient model on vLLM)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=patienttrace
+WorkingDirectory=/opt/patienttrace
+# Model cache (~16 GB on first start) and GPU settings
+Environment=HF_HOME=/opt/patienttrace/hf-cache
+Environment=ROLEPLAY_MODEL_PATH=ChengLi0228/Angel-Actor
+Environment=VLLM_GPU_MEM=0.85
+Environment=CUDA_VISIBLE_DEVICES=0
+ExecStart=/opt/patienttrace/.venv/bin/patienttrace worker --host 0.0.0.0 --port 7900
+# Restart on any exit (crash, OOM, driver reset); wait between attempts so a broken GPU does not spin
+Restart=always
+RestartSec=15
+# Loading the model takes a minute or two
+TimeoutStartSec=600
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
