@@ -2322,3 +2322,8 @@ main:has(> #screen-fc.active) { padding-bottom: 12px; }
 :root[data-theme="dark"] .rv-flag { color: #e3b341; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rv-flag { color: #e3b341; } }
 .gen-head-right > .live-badge { align-self: center; margin-top: 6px; }
+
+/* live notice: a bar attached to the input (in flow, above it), never over the transcript */
+.iv-chat > .iv-off { position: static; flex: none; margin: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 8px 16px; background: var(--soft); }
+.iv-chat > .iv-err { flex: none; }
+.iv-chat > .iv-off + .iv-composer { border-top: 0; }

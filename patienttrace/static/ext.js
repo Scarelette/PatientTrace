@@ -1101,12 +1101,22 @@ const Ext = (function () {
     body.querySelector("#pk-all").addEventListener("click", () => { closePicker(); findContrast(); });
     const rt = body.querySelector("#pk-return"); if (rt) rt.addEventListener("click", () => { closePicker(); show("fc"); });
   }
-  function pickStart(card) {
+  // a recorded Formulation Contrast round for this pair (either order), e.g. "fc.p001-p179", or null
+  let recIndex = null;
+  async function recordedPair(a, b) {
+    if (!recIndex) recIndex = api("/api/ext/replay").catch(() => ({ cases: [] }));
+    const ids = new Set(((await recIndex).cases || []).filter(c => c.kind === "formulation-contrast").map(c => c.case_id));
+    return [`fc.${a}-${b}`, `fc.${b}-${a}`].find(id => ids.has(id)) || null;
+  }
+  async function pickStart(card) {
     const pid = State.patientId, name = pickName(pid), bname = (card.patient && card.patient.name) || card.patient_id;
     const qa = window.Interview && Interview.liveQA ? Interview.liveQA(pid) : [], live = App.liveOn();
+    const rec = await recordedPair(pid, card.patient_id);
+    if (rec && !live) { closePicker(); FC.openRecorded(rec); return; }      // browse mode: a recorded pair opens its recording
     const body = pickShell(`${name} and ${bname}`);
     body.innerHTML = `<p class="pk-lead">How do you want to start?</p>
       <div class="pk-opts">
+        ${rec ? `<button type="button" class="pk-opt" id="pk-recpair"><b>Watch the recorded round</b><span>A recorded ${esc(name)} and ${esc(bname)} round, replayed turn by turn.</span></button>` : ""}
         <button type="button" class="pk-opt" id="pk-fresh"${live ? "" : " disabled"}><b>Start fresh</b><span>An empty trajectory: ask both patients new questions.</span></button>
         <button type="button" class="pk-opt" id="pk-replay"${live && qa.length ? "" : " disabled"}><b>Ask ${esc(bname)} the questions you already asked ${esc(name)}</b>
           <span>${qa.length ? `${qa.length} question${qa.length === 1 ? "" : "s"} from your interview. ${esc(name)}'s answers come from that interview; ${esc(bname)} answers them now.` : `You have not asked ${esc(name)} anything in a live interview yet.`}</span></button>
@@ -1119,6 +1129,7 @@ const Ext = (function () {
     body.querySelector("#pk-replay").addEventListener("click", () => reviewQuestions(card, qa, { from, presenting, focus }));
     body.querySelector("#pk-backlist").addEventListener("click", pickContrast);
     const r = body.querySelector("#pk-rec"); if (r) r.addEventListener("click", () => { closePicker(); FC.openRecorded(); });
+    const rp = body.querySelector("#pk-recpair"); if (rp) rp.addEventListener("click", () => { closePicker(); FC.openRecorded(rec); });
   }
 
   // Before replaying the trainee's Interview questions to the contrast patient: names swapped, and the questions that

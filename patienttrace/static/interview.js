@@ -477,7 +477,8 @@ window.Interview = (function () {
   // turn puts the question back into the input, with an inline error and Retry.
   const DOWN_MSG = "Live interview unavailable right now";
   function composer(state) {             // "idle" | "running"; disabled while the patient model is down
-    const run = state === "running", down = !S.live || S.model === "down";
+    // down and startable: the box stays usable and Send starts the model; down and not startable: off
+    const run = state === "running", down = !S.live || (S.model === "down" && !S.canStart);
     $("#iv-send").classList.toggle("hidden", run); $("#iv-stop").classList.toggle("hidden", !run);
     $("#iv-send").disabled = run || down; $("#iv-draft").disabled = down;
     const why = down ? (S.live ? `${DOWN_MSG}: ${S.modelWhy || ""}` : "Live chat is off on this server.") : "";
@@ -486,7 +487,7 @@ window.Interview = (function () {
   function showErr(msg, question) {
     const e = $("#iv-err"); e.classList.remove("hidden");
     e.querySelector("span").textContent = msg === "stopped" ? "Stopped. Your question is back in the box."
-      : /unavailable|warming up/.test(msg) ? `Not sent: ${/warming up/.test(msg) ? "the patient model is still warming up" : "the patient model is unavailable"}. Your question is kept; press Retry when it is back.`
+      : /unavailable|warming up/.test(msg) ? `Not sent: ${/warming up/.test(msg) ? "the patient model is still warming up." : "the patient model could not be started."} ${msg.replace(/^[^:]*:\s*/, "")} Your question is kept; press Retry to try again.`
       : `The patient model did not reply: ${msg}`;
     const inp = $("#iv-draft"); if (!inp.value.trim()) inp.value = question;
     e.querySelector("button").onclick = () => { e.classList.add("hidden"); send(); };
@@ -552,9 +553,10 @@ window.Interview = (function () {
         const convo = []; me.turns.slice(0, t).forEach(x => { if (!x.pending && !x.streaming) convo.push({ role: x.who === "t" ? "therapist" : "patient", content: x.text }); });
         me.sid = (await X().api("/api/chat/start", { profile: X().State.profile, long_profile: X().State.longProfile, conversation: convo })).session_id;
       };
-      if (me.model !== "up") {                 // starting: hold the question until the patient model is ready
-        ty.querySelector(".bubble").innerHTML = `<span class="iv-wait">Waiting for the patient model to start…</span><i></i><i></i><i></i>`;
-        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal);
+      if (me.model !== "up") {                 // down or starting: the question stays in the transcript, queued, and goes out once the model is ready
+        const wait = st => { ty.querySelector(".bubble").innerHTML = `<span class="iv-wait">Waiting for the patient model to start…${esc(X().etaText(st, " "))}</span><i></i><i></i><i></i>`; };
+        wait(X().LiveStatus.current());
+        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal, wait);
         ty.querySelector(".bubble").innerHTML = "<i></i><i></i><i></i>";
       }
       if (!me.sid) await start();
@@ -592,11 +594,13 @@ window.Interview = (function () {
   // the recorded example is offered as the fallback
   function onStatus(st) {
     if (!S) return;
-    S.model = st.patient_model === "cold" ? "starting" : st.patient_model; S.modelWhy = st.detail || "";
+    S.model = st.patient_model === "cold" ? "starting" : st.patient_model; S.modelWhy = st.detail || ""; S.canStart = !!st.can_start;
     if (!$("#screen-interview").classList.contains("active")) return;
     X().liveBadge($("#iv-livebadge"), S.live ? st : null);
     if (!S.stream) composer("idle");
-    const off = $("#iv-off"), down = S.live && S.model === "down";
+    const off = $("#iv-off"), down = S.live && S.model === "down" && !S.canStart;
+    $("#iv-draft").placeholder = !S.live ? "Live chat is off on this server." : S.model === "down" && S.canStart ? "Type your question: the patient model starts when you send it (about 2 min)…"
+      : S.model === "starting" ? "Type your question: it is sent as soon as the patient model is ready…" : "Type your question…";
     if (S.live) {
       off.classList.toggle("hidden", !down);
       off.innerHTML = down ? `<b>${esc(DOWN_MSG)}.</b> ${esc(S.modelWhy)}`
@@ -647,7 +651,7 @@ window.Interview = (function () {
     if (!statusHooked) { statusHooked = true; X().LiveStatus.on(st => onStatus(st)); }
     const cur = X().LiveStatus.current(); if (cur) onStatus(cur); else X().LiveStatus.poll();
     // warm the model before the first question; if none runs (and autostart is on) the server starts one
-    if (live) X().apiT("/api/live/warm", {}, 10000).then(st => X().LiveStatus.set(st)).catch(() => {});
+    if (live) X().LiveStatus.ensure(S.turns.length ? "interview-restored" : "interview-open", true);
   }
   function fitPage() {
     const a = $(".iv-app"); if (!a || !$("#screen-interview").classList.contains("active")) return;
@@ -656,12 +660,29 @@ window.Interview = (function () {
     a.style.height = Math.max(480, Math.round(innerHeight - a.getBoundingClientRect().top - 12)) + "px";
   }
   window.addEventListener("resize", () => fitPage());
+  // the notice / error / hint bars above the input take height from the transcript: keep it pinned to the bottom
+  // when it shrinks, so a bar pushes the last reply up instead of covering it
+  (function keepBottom() {
+    if (typeof ResizeObserver === "undefined") return;
+    let lastH = 0, atBottom = true;
+    const init = () => {
+      const log = document.getElementById("iv-log"); if (!log) return setTimeout(init, 200);
+      log.addEventListener("scroll", () => { atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40; }, { passive: true });
+      new ResizeObserver(() => {
+        const h = log.clientHeight;
+        if (h < lastH && atBottom) { const b = log.style.scrollBehavior; log.style.scrollBehavior = "auto"; log.scrollTop = log.scrollHeight; log.style.scrollBehavior = b; }
+        lastH = h;
+      }).observe(log);
+    };
+    if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", init); else init();
+  })();
   function install() {
     $("#iv-play").addEventListener("click", () => S && (S.example ? exitExample() : enterExample()));
     $("#iv-contrast").addEventListener("click", () => window.Ext && Ext.pickContrast());
     $("#iv-send").addEventListener("click", send);
     $("#iv-stop").addEventListener("click", stop);
     $("#iv-draft").addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); send(); } });
+    $("#iv-draft").addEventListener("focus", () => { if (S && S.live && S.model === "down" && S.canStart) X().LiveStatus.ensure("interview-focus"); });
   }
   window.addEventListener("DOMContentLoaded", install);
   function rest() {                           // resting view: nothing pinned, every theme closed

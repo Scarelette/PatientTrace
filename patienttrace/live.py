@@ -101,7 +101,12 @@ def worker_jobs() -> List[Dict[str, str]]:
     except Exception:  # noqa: BLE001
         return []
     keys = ("job_id", "state", "start", "time_limit", "time_left", "node")
-    return [dict(zip(keys, l.split("|"))) for l in out if l.strip()]
+    jobs = [dict(zip(keys, l.split("|"))) for l in out if l.strip()]
+    _SEEN.update(j["job_id"] for j in jobs)
+    return jobs
+
+
+_SEEN: set = set()            # worker job ids the queue has shown at least once
 
 
 def _submissions_today() -> List[Dict[str, Any]]:
@@ -153,7 +158,10 @@ def submit_worker(reason: str) -> Optional[str]:
         print(f"[live] sbatch failed: {exc}", flush=True)
         return None
     jid = (out.stdout or "").strip().split(";")[0]
-    rec = {"day": time.strftime("%Y-%m-%d"), "ts": round(time.time()), "job_id": jid or None, "reason": reason, "error": (out.stderr or "").strip()[:200] or None}
+    jid = jid if jid.isdigit() else ""
+    # sbatch on some sites prints cost notes on stderr even on success: only keep stderr as an error without a job id
+    rec = {"day": time.strftime("%Y-%m-%d"), "ts": round(time.time()), "job_id": jid or None, "reason": reason,
+           "error": None if jid else ((out.stderr or "").strip()[-300:] or f"sbatch exit {out.returncode}")}
     os.makedirs(P.state("logs"), exist_ok=True)
     with LOG_LOCK, open(P.state("logs", "worker_jobs.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
@@ -162,20 +170,66 @@ def submit_worker(reason: str) -> Optional[str]:
 
 
 _AUTO_LOCK = threading.Lock()
+AUTO = {"last": None}          # the last autostart decision: {ts, trigger, started, why}
+START_ETA_S = int(os.environ.get("PATIENTTRACE_START_ETA_S", "120"))   # submit -> model ready when a GPU is free (H200: ~40-80 s load)
 
 
-def maybe_autostart() -> Optional[str]:
-    """Start a worker for a visitor who opened a live page while none runs: only if autostart is on, no worker job
-    is running or pending, the last submission was over AUTOSTART_GAP_S ago and today's cap is not used up."""
+def _auto_log(trigger: str, started: Optional[str], why: str) -> None:
+    """Every autostart decision goes to .state/logs/autostart.log (and stdout), so a model that did not start is explained."""
+    AUTO["last"] = {"ts": round(time.time()), "trigger": trigger, "started": started, "why": why}
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} trigger={trigger} " + (f"submitted job {started}" if started else f"not started: {why}")
+    print("[autostart] " + line, flush=True)
+    try:
+        os.makedirs(P.state("logs"), exist_ok=True)
+        with LOG_LOCK, open(P.state("logs", "autostart.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def can_autostart() -> bool:
+    return autostart_on() and len(_submissions_today()) < AUTOSTART_DAILY
+
+
+def maybe_autostart(trigger: str = "page") -> Optional[str]:
+    """Start a worker for a visitor who opened a live page (or sent a question) while none runs: only if autostart
+    is on, no worker job is running or pending, the last submission was over AUTOSTART_GAP_S ago and today's cap is
+    not used up. Logs why when it does not start one."""
     if not autostart_on():
+        _auto_log(trigger, None, "autostart is off (scripts/live_mode.sh autostart on)")
         return None
     with _AUTO_LOCK:
-        if worker_jobs():
+        jobs = worker_jobs()
+        if jobs:
+            _auto_log(trigger, None, "a worker job already exists: " + ", ".join(f"{j['job_id']} {j['state']}" for j in jobs))
             return None
         subs = _submissions_today()
-        if len(subs) >= AUTOSTART_DAILY or (subs and time.time() - subs[-1]["ts"] < AUTOSTART_GAP_S):
+        if len(subs) >= AUTOSTART_DAILY:
+            _auto_log(trigger, None, f"daily cap reached ({len(subs)}/{AUTOSTART_DAILY} today)")
             return None
-        return submit_worker("autostart: a visitor opened a live page")
+        if subs and time.time() - subs[-1]["ts"] < AUTOSTART_GAP_S:
+            _auto_log(trigger, None, f"rate limit: last submission {round(time.time() - subs[-1]['ts'])} s ago (gap {AUTOSTART_GAP_S} s)")
+            return None
+        jid = submit_worker(f"autostart ({trigger})")
+        _auto_log(trigger, jid, "" if jid else "sbatch failed (see .state/logs/worker_jobs.jsonl)")
+        with _STATUS_LOCK:
+            _STATUS["v"] = None                       # the next status check sees the new job
+        return jid
+
+
+def _recent_submission(within: float = 60) -> Optional[Dict[str, Any]]:
+    """A submission the queue does not show yet (squeue lags a few seconds behind sbatch); once the queue has shown
+    the job, its state comes from the queue (a job that already ended is not "starting")."""
+    subs = _submissions_today()
+    last = subs[-1] if subs else None
+    return last if last and last.get("job_id") and last["job_id"] not in _SEEN and time.time() - last["ts"] < within else None
+
+
+def _epoch(s: str) -> Optional[float]:
+    try:
+        return time.mktime(time.strptime(s, "%Y-%m-%dT%H:%M:%S"))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def live_status(force: bool = False) -> Dict[str, Any]:
@@ -191,21 +245,32 @@ def live_status(force: bool = False) -> Dict[str, Any]:
     running = [j for j in jobs if j["state"] in ("RUNNING", "CONFIGURING", "COMPLETING")]
     pending = [j for j in jobs if j["state"] == "PENDING"]
     local_loading = gpu_manager.mode() == "local" and getattr(gpu_manager, "_proc", None) is not None and gpu_manager._proc.poll() is None
+    now, eta = time.time(), None
+    recent = _recent_submission()
     if up:
         state, phase, detail = "up", "ready", "The patient model is ready."
     elif local_loading or running:
-        state, phase, detail = "starting", "loading", "The patient model is loading on a GPU (usually about a minute)."
-    elif pending:
-        state, phase, detail = "starting", "queued", "Waiting for a free GPU to start the patient model (may take a few minutes)."
+        state, phase = "starting", "loading"
+        t0 = _epoch(running[0]["start"]) if running else None
+        eta = max(15, round((t0 or now) + 80 - now))
+        detail = "The patient model is loading on a GPU."
+    elif pending or recent:
+        state, phase = "starting", "queued"
+        t1 = _epoch(pending[0]["start"]) if pending else None       # Slurm's expected start time for a pending job
+        eta = max(START_ETA_S if not t1 or t1 < now else round(t1 - now) + 80, 30)
+        detail = "Waiting for a free GPU to start the patient model."
     else:
         state, phase = "down", "stopped"
-        detail = ("The patient model is not running right now; it starts when someone opens a live page."
-                  if autostart_on() and len(_submissions_today()) < AUTOSTART_DAILY else "The patient model is not running right now.")
+        detail = ("The patient model is not running right now; it starts when you open a live page or send a question (about 2 minutes)."
+                  if can_autostart() else "The patient model is not running right now"
+                  + (" and today's automatic starts are used up." if autostart_on() else "."))
     subs = _submissions_today()
     v = {"patient_model": state, "phase": phase, "gpu_queue": len(pending), "last_latency_ms": LAST["latency_ms"], "detail": detail,
          "api_key": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("AZURE_FOUNDRY_API_KEY")), "checked": round(time.time()),
+         "eta_s": eta, "can_start": state == "down" and can_autostart(),
          "admin": {"worker_url": url or None, "jobs": jobs, "start_with": "sbatch scripts/live_worker.slurm",
-                   "autostart": {"on": autostart_on(), "today": len(subs), "daily_cap": AUTOSTART_DAILY, "last": subs[-1] if subs else None},
+                   "autostart": {"on": autostart_on(), "today": len(subs), "daily_cap": AUTOSTART_DAILY, "last": subs[-1] if subs else None,
+                                 "last_decision": AUTO["last"]},
                    "demo_until": demo_until() or None}}
     with _STATUS_LOCK:
         _STATUS.update(t=time.time(), v=v)
@@ -227,6 +292,8 @@ def _worker_url() -> str:
     if url and _ping(url, 3.0):
         return url
     st = live_status(force=True)
+    if st["patient_model"] == "down" and maybe_autostart("request"):
+        st = live_status(force=True)
     if st["patient_model"] == "starting":
         raise Unavailable("the patient model is warming up: " + st["detail"])
     raise Unavailable("patient model unavailable: " + st["detail"])
@@ -235,14 +302,15 @@ def _worker_url() -> str:
 _WARM = {"t": 0.0}
 
 
-def warm() -> Dict[str, Any]:
+def warm(trigger: str = "page") -> Dict[str, Any]:
     """Lightweight warm-up when Interview / Formulation Contrast opens in live mode: if the worker is up, load the
     roleplay model / caches in the background (at most once a minute). Returns the live status at once."""
-    st = live_status()
-    if st["patient_model"] == "down" and maybe_autostart():   # nobody is serving: start a worker (rate-limited)
+    st = live_status(force=True)                     # fresh: a cached "up" from before the worker stopped must not skip the start
+    if st["patient_model"] == "down" and maybe_autostart(trigger):   # nobody is serving: start a worker (rate-limited, logged)
         st = live_status(force=True)
         if st["patient_model"] == "down":
-            st = {**st, "patient_model": "starting", "phase": "queued", "detail": "Starting the patient model (may take a few minutes)."}
+            st = {**st, "patient_model": "starting", "phase": "queued", "eta_s": START_ETA_S, "can_start": False,
+                  "detail": "Starting the patient model."}
     if st["patient_model"] == "up" and time.time() - _WARM["t"] > 60:
         _WARM["t"] = time.time()
         def run():

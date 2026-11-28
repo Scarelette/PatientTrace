@@ -350,12 +350,17 @@ def api_live_status(request: Request):
     return live.public_status(live.live_status(), _is_admin(request))
 
 
+class WarmReq(BaseModel):
+    trigger: str = "page"
+
+
 @app.post("/api/live/warm")
-def api_live_warm(request: Request):
-    """Opening Interview / Formulation Contrast in live mode: warm the model if it is up, or (autostart on) start a
-    worker if none runs. Never waits."""
+def api_live_warm(request: Request, req: Optional[WarmReq] = None):
+    """Opening Interview / Formulation Contrast in live mode (also a restored session, a tab brought back, or Send
+    while the model is down): warm the model if it is up, or (autostart on) start a worker if none runs. Never waits."""
     from patienttrace import live
-    return live.public_status(live.warm(), _is_admin(request))
+    trig = "".join(c for c in ((req.trigger if req else "") or "page") if c.isalnum() or c in "-_")[:24] or "page"
+    return live.public_status(live.warm(trig), _is_admin(request))
 
 
 @app.get("/api/config")

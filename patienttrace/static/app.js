@@ -82,38 +82,60 @@ const App = (function () {
     async function poll() {
       clearTimeout(timer);
       if (!document.hidden) {
-        try { cur = norm(await apiT("/api/live-status", null, 8000)); }
+        try { cur = norm(await apiT("/api/live-status", null, 8000)); if (cur && cur.eta_s) cur.eta_at = Date.now() + cur.eta_s * 1000; }
         catch (e) { cur = { patient_model: "down", phase: "unreachable", detail: "The server did not answer the status check." }; }
         subs.forEach(f => { try { f(cur); } catch (e) {} });
       }
       timer = setTimeout(poll, cur && cur.patient_model === "starting" ? 5000 : 15000);
       return cur;
     }
-    function set(st) { cur = norm(st); subs.forEach(f => { try { f(cur); } catch (e) {} }); clearTimeout(timer); timer = setTimeout(poll, cur.patient_model === "starting" ? 5000 : 15000); }
-    function start() { if (started) return; started = true; poll(); document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); }); }
-    // resolves once the patient model is up; rejects if it is down (and nothing is starting) or after maxMs
-    function waitUp(maxMs, signal) {
+    function set(st) { cur = norm(st); if (cur && cur.eta_s) cur.eta_at = Date.now() + cur.eta_s * 1000; subs.forEach(f => { try { f(cur); } catch (e) {} }); clearTimeout(timer); timer = setTimeout(poll, cur.patient_model === "starting" ? 5000 : 15000); }
+    // ask the server to warm the model or (autostart on) start a worker: opening a live page, a restored session,
+    // a tab brought back to a live page, Send while the model is down. The server rate-limits and logs each decision.
+    let lastEnsure = 0;
+    async function ensure(trigger, force) {
+      if (!force && Date.now() - lastEnsure < 30000) return cur;
+      lastEnsure = Date.now();
+      try { const st = await apiT("/api/live/warm", { trigger: trigger || "page" }, 15000); set(st); return cur; }
+      catch (e) { return cur; }
+    }
+    function liveScreen() { return ["interview", "fc"].includes(State.screen) && liveOn(); }
+    function start() { if (started) return; started = true; poll(); document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      if (liveScreen()) ensure("tab-visible"); else poll(); }); }
+    // resolves once the patient model is up. Down: asks the server to start it once (Send while down); rejects only
+    // if it still cannot start (autostart off / daily cap) or after maxMs. onWait(st) reports each status for the UI.
+    function waitUp(maxMs, signal, onWait) {
       return new Promise((resolve, reject) => {
-        const t0 = Date.now();
+        const t0 = Date.now(); let asked = false;
         if (signal) signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
         const check = async () => {
           if (signal && signal.aborted) return reject(new Error("stopped"));
-          const st = await poll();
+          let st = await poll();
+          if (st.patient_model === "down" && !asked) { asked = true; st = await ensure("send", true); }
+          if (onWait) { try { onWait(st); } catch (e) {} }
           if (st.patient_model === "up") return resolve(st);
-          if (st.patient_model === "down") return reject(new Error("unavailable: " + (st.detail || "the patient model is not running")));
+          if (st.patient_model === "down" && asked && Date.now() - t0 > 20000) return reject(new Error("unavailable: " + (st.detail || "the patient model is not running")));
           if (Date.now() - t0 > maxMs) return reject(new Error("the patient model did not start within " + Math.round(maxMs / 60000) + " minutes"));
           setTimeout(check, 5000);
         };
         check();
       });
     }
-    return { start, poll, set, waitUp, current: () => cur, on: f => { subs.push(f); if (cur) f(cur); } };
+    return { start, poll, set, ensure, waitUp, current: () => cur, on: f => { subs.push(f); if (cur) f(cur); } };
   })();
+  // "about 2 min" / "about 40 s" from the status's estimate (counts down between polls)
+  function etaText(st, pre) {
+    if (!st || !st.eta_s) return "";
+    const left = Math.max(10, Math.round(((st.eta_at || (Date.now() + st.eta_s * 1000)) - Date.now()) / 1000));
+    return (pre || "") + (left >= 90 ? `about ${Math.round(left / 60)} min` : `about ${Math.max(10, Math.round(left / 10) * 10)} s`);
+  }
   function liveBadge(el, st) {               // up "Live · ready" / starting "Warming up the patient model…" / down "Live interview unavailable right now"
     if (!el) return;
     if (!st) { el.className = "live-badge hidden"; return; }
     const m = st.patient_model === "cold" ? "starting" : st.patient_model;
-    const txt = m === "up" ? "Live · ready" : m === "starting" ? (st.phase === "queued" ? "Starting the patient model…" : "Warming up the patient model…") : "Live interview unavailable right now";
+    const txt = m === "up" ? "Live · ready" : m === "starting" ? (st.phase === "queued" ? "Starting the patient model…" : "Warming up the patient model…") + etaText(st, " · ")
+      : st.can_start ? "Patient model off · starts when you ask" : "Live interview unavailable right now";
     el.className = "live-badge " + (m === "starting" ? "cold" : m); el.textContent = txt;
     el.title = (st.detail || "") + (st.last_latency_ms ? ` Last reply ${(st.last_latency_ms / 1000).toFixed(1)} s.` : "");
   }
@@ -164,12 +186,13 @@ const App = (function () {
   function prewarm() {
     if (!liveOn() || Date.now() - lastWarm < 60000) return;
     lastWarm = Date.now();
-    apiT("/api/live/warm", {}, 10000).then(st => LiveStatus.set(st)).catch(() => {});
+    LiveStatus.ensure("network-page", true);
   }
   function liveDots(st) {
     const on = liveOn() && !!State.patientId, m = st && (st.patient_model === "cold" ? "starting" : st.patient_model);
     const state = on && (m === "down" || m === "starting") ? m : "";
-    const msg = state === "down" ? "Live interview unavailable right now" : state === "starting" ? "Starting the patient model…" : "";
+    const msg = state === "down" ? (st.can_start ? "The patient model starts when you open the interview (about 2 min)" : "Live interview unavailable right now")
+      : state === "starting" ? "Starting the patient model…" + etaText(st, " ") : "";
     const nb = document.getElementById("net-livebadge");     // the starting phase also gets a visible label in the header
     if (nb) { if (state === "starting") liveBadge(nb, st); else nb.className = "live-badge hidden"; }
     [["chat-btn", "iv-dot", "Interview this simulated patient live"], ["contrast-btn", "fc-dot", "Pick a look-alike patient and interview both live"]].forEach(([id, dot, ok]) => {
@@ -1639,7 +1662,7 @@ const App = (function () {
 
   window.addEventListener("DOMContentLoaded", init);
   // Internals shared with static/ext.js (ANGEL demo extension; inert when no flag is on).
-  const _ext = { api, apiT, stream, newStreamId, LiveStatus, liveBadge, el, $, $$, toast, show, State, ForceGraph, colorFor, TYPES, BASE, sentenceLabel };
+  const _ext = { api, apiT, stream, newStreamId, LiveStatus, liveBadge, etaText, el, $, $$, toast, show, State, ForceGraph, colorFor, TYPES, BASE, sentenceLabel };
   return { _ext, back, toggleTheme, goCreate, goExisting, reviewProfile, generateFromForm, generateFromExisting,
     restart, applyFilters, showGraph, toggleLongProfile, goChat, sendChat, toggleVoice, toggleMic, liveOn, liveMissing, liveOffMsg, watchExample, LIVE_OFF_MSG };
 })();

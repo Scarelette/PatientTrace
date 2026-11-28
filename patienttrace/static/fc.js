@@ -347,7 +347,7 @@ window.FC = (function () {
   // A failed or stopped turn puts the question back into the box with an inline error and Retry; the
   // server only advances the two conversations once both replies finished, so a retry re-asks both.
   function liveUI(state, status) {          // "idle" | "streaming" | "placing"; Ask disabled while the patient model is down
-    const down = F && F.model === "down";
+    const down = F && F.model === "down" && !F.canStart;
     $("#fc-ask").classList.toggle("hidden", state === "streaming"); $("#fc-stop").classList.toggle("hidden", state !== "streaming");
     $("#fc-ask").disabled = state !== "idle" || down || (F && F.replaying);
     $("#fc-q").disabled = down || (F && F.replaying);
@@ -357,10 +357,11 @@ window.FC = (function () {
   }
   function onStatus(st) {                    // badge, unavailable note with the recorded example, input on/off
     if (!F || F.mode !== "live") return;
-    F.model = st.patient_model === "cold" ? "starting" : st.patient_model; F.modelWhy = st.detail || "";
+    F.model = st.patient_model === "cold" ? "starting" : st.patient_model; F.modelWhy = st.detail || ""; F.canStart = !!st.can_start;
     if (!$("#screen-fc").classList.contains("active")) return;
     X().liveBadge($("#fc-livebadge"), st);
-    const off = $("#fc-off"), down = F.model === "down";
+    const off = $("#fc-off"), down = F.model === "down" && !F.canStart;
+    $("#fc-q").placeholder = F.model === "down" && F.canStart ? "Ask both patients: the patient model starts when you ask (about 2 min)…" : "Ask both patients the same question…";
     off.classList.toggle("hidden", !down);
     off.innerHTML = down ? `<b>Live interview unavailable right now.</b> ${esc(F.modelWhy)} <button type="button" class="ghost small" id="fc-off-ex">Watch a recorded example</button>` : "";
     const ex = $("#fc-off-ex"); if (ex) ex.addEventListener("click", () => openRecorded());
@@ -419,9 +420,10 @@ window.FC = (function () {
     const put = (s, v) => { const p = row.querySelector(`.fc-stream[data-s="${s}"]`); if (p) { p.textContent = v; } };
     try {
       if (me.model !== "up") {                 // starting: hold the question until the patient model is ready
-        $("#fc-status").textContent = "Waiting for the patient model to start…";
-        row.querySelectorAll(".fc-stream").forEach(p => { p.innerHTML = `<span class="fc-typing"><i></i><i></i><i></i></span> <span class="iv-wait">waiting for the patient model…</span>`; });
-        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal);
+        const wait = st => { $("#fc-status").textContent = "Waiting for the patient model to start…" + X().etaText(st, " ");
+          row.querySelectorAll(".fc-stream").forEach(p => { p.innerHTML = `<span class="fc-typing"><i></i><i></i><i></i></span> <span class="iv-wait">waiting for the patient model…</span>`; }); };
+        wait(X().LiveStatus.current());
+        await X().LiveStatus.waitUp(10 * 60 * 1000, ctl.signal, wait);
         row.querySelectorAll(".fc-stream").forEach(p => { p.innerHTML = `<span class="fc-typing"><i></i><i></i><i></i></span>`; });
         $("#fc-status").textContent = given ? me.progress || "" : "Both patients are answering…";
       }
@@ -514,7 +516,7 @@ window.FC = (function () {
     const me = F;
     X().api(`/api/ext/fc/reveal/${a}/${b}` + (focus ? "?focus=" + encodeURIComponent(focus) : "")).then(rv => {
       if (F === me && rv && rv.name && !opts.presenting) { me.presenting = sentence(rv.name); header(); draw(false); } }).catch(() => {});
-    X().apiT("/api/live/warm", {}, 10000).then(st => X().LiveStatus.set(st)).catch(() => {});
+    X().LiveStatus.ensure("fc-open", true);
     if (!statusHooked) { statusHooked = true; X().LiveStatus.on(onStatus); }
     const cur = X().LiveStatus.current(); if (cur) onStatus(cur);
     // start the two patient sessions now (loads the model while the trainee reads), empty trajectory, input focused
